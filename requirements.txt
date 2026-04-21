@@ -1,0 +1,38 @@
+# !! Python 3.11 or 3.12 required. 3.13/3.14 not yet supported by asyncpg/pydantic-core.
+
+# Web framework
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+
+# Database
+sqlalchemy==2.0.36
+asyncpg==0.30.0
+psycopg2-binary>=2.9.9
+alembic==1.14.0
+
+# Redis
+redis==5.2.1
+
+# Elasticsearch
+elasticsearch[async]==8.16.0
+
+# Auth / Security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+pydantic[email]==2.10.6
+pydantic-settings==2.7.0
+
+# LLM (one or both depending on LLM_PROVIDER setting)
+anthropic>=0.40.0
+openai>=1.57.4
+
+# HTTP client (CRM push)
+httpx==0.28.1
+
+# Settings
+python-dotenv==1.0.1
+
+# Dev / test
+pytest>=8.0.0
+pytest-asyncio>=0.24.0
+httpx>=0.28.1

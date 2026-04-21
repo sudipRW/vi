@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Venture Intelligence — AI Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&display=swap" rel="stylesheet">
+<style>
+/* ── Design tokens ─────────────────────────────────────────────────────────── */
+:root {
+  --ink:          #0D1117;
+  --ink-soft:     #2C3440;
+  --muted:        #6B7685;
+  --border:       #E2E6EB;
+  --border-soft:  #F0F3F6;
+  --surface:      #F7F9FB;
+  --white:        #FFFFFF;
+  --accent:       #1a4d8f;
+  --accent-soft:  #E8F0FA;
+  --accent-mid:   #2e6abf;
+  --gold:         #B8872A;
+  --gold-soft:    #FDF6E7;
+  --green:        #1a7a4a;
+  --green-soft:   #E8F5EE;
+  --red:          #c0392b;
+  --radius:       12px;
+  --radius-sm:    8px;
+  --radius-pill:  999px;
+  --font-display: 'DM Serif Display', Georgia, serif;
+  --font-body:    'DM Sans', system-ui, sans-serif;
+  --w:            420px;
+  --h:            600px;
+  --transition:   .2s cubic-bezier(.4,0,.2,1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font-body);
+  background: #0a1628;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 100vh; padding: 20px;
+}
+
+/* ── Page bg ───────────────────────────────────────────────────────────────── */
+.page-bg {
+  position: fixed; inset: 0; z-index: 0;
+  background: radial-gradient(ellipse at 20% 50%, #0d2040, #0a1628 60%);
+}
+.page-bg::after {
+  content: '';
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 70% 20%, rgba(26,77,143,.12), transparent 50%),
+    radial-gradient(circle at 30% 80%, rgba(184,135,42,.08), transparent 40%);
+}
+.page-label {
+  position: fixed; top: 24px; left: 50%; transform: translateX(-50%);
+  font-size: 11px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase;
+  color: rgba(255,255,255,.25); z-index: 1;
+}
+
+/* ── Config notice ─────────────────────────────────────────────────────────── */
+#config-notice {
+  position: fixed; top: 60px; left: 50%; transform: translateX(-50%);
+  background: rgba(184,135,42,.15); border: 1px solid rgba(184,135,42,.3);
+  border-radius: 8px; padding: 10px 18px;
+  font-size: 11px; color: rgba(255,220,100,.85);
+  z-index: 100; text-align: center; max-width: 420px;
+  font-family: var(--font-body);
+}
+
+/* ── Launcher ──────────────────────────────────────────────────────────────── */
+#launcher {
+  position: fixed; bottom: 28px; right: 28px;
+  width: 58px; height: 58px; border-radius: 50%;
+  background: var(--accent); border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  z-index: 1000;
+  transition: transform .2s, background .2s;
+  box-shadow: 0 4px 20px rgba(26,77,143,.4);
+}
+#launcher:hover { transform: scale(1.08); background: var(--accent-mid); }
+#launcher svg { width: 24px; height: 24px; }
+#launcher .close-icon { display: none; }
+#launcher.open .chat-icon { display: none; }
+#launcher.open .close-icon { display: block; }
+
+/* ── Notification badge on launcher ───────────────────────────────────────── */
+#launcher-badge {
+  position: absolute; top: -2px; right: -2px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #e74c3c; border: 2px solid #0a1628;
+  font-size: 10px; font-weight: 600; color: #fff;
+  display: none; align-items: center; justify-content: center;
+  font-family: var(--font-body);
+}
+
+/* ── Chat window ───────────────────────────────────────────────────────────── */
+#chat-window {
+  position: fixed; bottom: 100px; right: 28px;
+  width: var(--w); height: var(--h);
+  background: var(--white); border-radius: var(--radius);
+  border: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+  z-index: 999;
+  transform: scale(.92) translateY(20px); opacity: 0; pointer-events: none;
+  transition: transform .25s cubic-bezier(.34,1.56,.64,1), opacity .2s ease;
+  box-shadow: 0 20px 60px rgba(0,0,0,.18), 0 4px 16px rgba(0,0,0,.08);
+}
+#chat-window.open {
+  transform: scale(1) translateY(0); opacity: 1; pointer-events: all;
+}
+
+/* ── Header ────────────────────────────────────────────────────────────────── */
+.chat-header {
+  background: var(--ink); padding: 14px 16px;
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+}
+.header-avatar {
+  width: 34px; height: 34px; border-radius: 50%; background: var(--accent);
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  font-family: var(--font-display); font-size: 14px; color: #fff; letter-spacing: -.5px;
+}
+.header-text { flex: 1; min-width: 0; }
+.header-name { font-size: 13.5px; font-weight: 500; color: #fff; font-family: var(--font-display); }
+.header-status {
+  font-size: 11px; color: rgba(255,255,255,.4);
+  display: flex; align-items: center; gap: 5px; margin-top: 2px;
+}
+.status-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: #2ecc71;
+  flex-shrink: 0; animation: pulse 2s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+.header-badge {
+  font-size: 10px; font-weight: 500;
+  background: rgba(255,255,255,.08); color: rgba(255,255,255,.4);
+  padding: 3px 8px; border-radius: var(--radius-pill); letter-spacing: .04em;
+}
+
+/* ── Progress bar ──────────────────────────────────────────────────────────── */
+#progress-bar-wrap {
+  height: 2px; background: rgba(0,0,0,.06); flex-shrink: 0;
+  display: none;
+}
+#progress-bar { height: 100%; background: var(--accent); width: 0; transition: width .4s ease; }
+
+/* ── Messages ──────────────────────────────────────────────────────────────── */
+.chat-messages {
+  flex: 1; overflow-y: auto; padding: 16px 14px;
+  display: flex; flex-direction: column; gap: 12px;
+  background: var(--surface); scroll-behavior: smooth;
+}
+.chat-messages::-webkit-scrollbar { width: 4px; }
+.chat-messages::-webkit-scrollbar-track { background: transparent; }
+.chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.msg { display: flex; gap: 8px; align-items: flex-end; max-width: 100%; }
+.msg.user { flex-direction: row-reverse; }
+
+.msg-avatar {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 600; color: #fff; flex-shrink: 0;
+  font-family: var(--font-display);
+}
+.msg.user .msg-avatar { background: var(--gold); }
+
+.msg-bubble {
+  max-width: 80%; padding: 10px 13px;
+  border-radius: 16px; font-size: 13px; line-height: 1.55; color: var(--ink);
+}
+.msg.bot .msg-bubble {
+  background: var(--white); border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+.msg.user .msg-bubble {
+  background: var(--accent); color: #fff; border-bottom-right-radius: 4px;
+}
+
+/* ── Insight card ──────────────────────────────────────────────────────────── */
+.insight-card {
+  background: var(--accent-soft); border: 1px solid rgba(26,77,143,.15);
+  border-radius: var(--radius-sm); padding: 10px 12px; margin-top: 8px; font-size: 12px;
+  animation: fadeUp .3s ease;
+}
+@keyframes fadeUp { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+.ic-label {
+  font-size: 10px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--accent); margin-bottom: 6px;
+}
+.ic-row { display: flex; justify-content: space-between; margin-bottom: 3px; }
+.ic-key { color: var(--muted); }
+.ic-val { font-weight: 600; color: var(--ink); }
+.tag-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.tag {
+  font-size: 10px; padding: 2px 8px; border-radius: var(--radius-pill); font-weight: 500;
+}
+.tag-blue  { background: var(--accent-soft); color: var(--accent); }
+.tag-gold  { background: var(--gold-soft);   color: var(--gold);   }
+.tag-green { background: var(--green-soft);  color: var(--green);  }
+
+/* ── Locked preview card ───────────────────────────────────────────────────── */
+.locked-card {
+  background: var(--border-soft); border: 1px dashed var(--border);
+  border-radius: var(--radius-sm); padding: 10px 12px; margin-top: 8px;
+  font-size: 12px; position: relative; overflow: hidden;
+}
+.locked-blurred { filter: blur(4px); user-select: none; pointer-events: none; line-height: 1.5; }
+.locked-overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600; color: var(--accent); cursor: pointer;
+  background: rgba(247,249,251,.75); backdrop-filter: blur(3px);
+  transition: background var(--transition);
+}
+.locked-overlay:hover { background: rgba(232,240,250,.9); }
+
+/* ── Conversion card ───────────────────────────────────────────────────────── */
+.conv-card {
+  background: var(--green-soft); border: 1px solid rgba(26,122,74,.2);
+  border-radius: var(--radius-sm); padding: 12px; margin-top: 8px;
+  animation: fadeUp .3s ease;
+}
+.conv-card-label {
+  font-size: 10px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--green); margin-bottom: 6px;
+}
+.conv-card .ic-row { margin-bottom: 4px; }
+.conv-demo-btn {
+  margin-top: 10px; width: 100%; padding: 9px;
+  background: var(--green); color: #fff; border: none;
+  border-radius: 7px; font-family: var(--font-body); font-size: 12px;
+  font-weight: 600; cursor: pointer; transition: background var(--transition);
+}
+.conv-demo-btn:hover { background: #15693d; }
+
+/* ── Access tier banner ────────────────────────────────────────────────────── */
+.tier-banner {
+  margin: 4px 14px 0;
+  padding: 7px 12px; border-radius: 8px;
+  font-size: 11px; font-weight: 500; display: none; align-items: center; gap: 7px;
+  flex-shrink: 0;
+}
+.tier-banner.trial   { background: #E8F5EE; color: #15693d; border: 1px solid rgba(26,122,74,.2); }
+.tier-banner.preview { background: var(--gold-soft); color: #8a5e10; border: 1px solid rgba(184,135,42,.2); }
+.tier-banner.full    { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(26,77,143,.2); }
+.tier-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.tier-banner.trial   .tier-dot { background: var(--green); }
+.tier-banner.preview .tier-dot { background: var(--gold); }
+.tier-banner.full    .tier-dot { background: var(--accent); }
+
+/* ── Typing indicator ──────────────────────────────────────────────────────── */
+.typing {
+  display: flex; align-items: center; gap: 5px;
+  padding: 10px 13px; background: var(--white); border: 1px solid var(--border);
+  border-radius: 16px; border-bottom-left-radius: 4px; width: fit-content;
+}
+.typing span {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--muted);
+  animation: bounce 1.2s infinite ease-in-out; display: inline-block;
+}
+.typing span:nth-child(2) { animation-delay: .2s; }
+.typing span:nth-child(3) { animation-delay: .4s; }
+@keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-5px)} }
+
+/* ── Quick replies ─────────────────────────────────────────────────────────── */
+.quick-replies {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 4px;
+  background: var(--surface); flex-shrink: 0;
+  border-top: 1px solid var(--border-soft);
+}
+.qr-btn {
+  font-size: 12px; padding: 6px 12px; border-radius: var(--radius-pill);
+  border: 1px solid var(--border); background: var(--white);
+  color: var(--ink-soft); cursor: pointer;
+  transition: all var(--transition); font-family: var(--font-body); white-space: nowrap;
+  animation: fadeUp .2s ease;
+}
+.qr-btn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.qr-btn:active { transform: scale(.96); }
+.qr-btn.selected {
+  background: var(--accent); border-color: var(--accent);
+  color: #fff; pointer-events: none;
+}
+
+/* ── Input area ────────────────────────────────────────────────────────────── */
+.chat-input-area {
+  padding: 10px 12px; border-top: 1px solid var(--border);
+  background: var(--white); display: flex; gap: 8px; align-items: flex-end; flex-shrink: 0;
+}
+#user-input {
+  flex: 1; font-family: var(--font-body); font-size: 13px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 8px 12px; resize: none; outline: none;
+  min-height: 36px; max-height: 100px; line-height: 1.4;
+  transition: border-color var(--transition);
+}
+#user-input:focus { border-color: var(--accent); }
+#user-input::placeholder { color: var(--muted); }
+#user-input:disabled { opacity: .5; cursor: not-allowed; }
+
+#send-btn {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--accent); border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  transition: background var(--transition), transform .1s;
+}
+#send-btn:hover { background: var(--accent-mid); }
+#send-btn:active { transform: scale(.93); }
+#send-btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+#send-btn svg { width: 14px; height: 14px; }
+
+/* ── Footer ────────────────────────────────────────────────────────────────── */
+.chat-footer {
+  padding: 5px 14px 7px; text-align: center; font-size: 10px; color: var(--muted);
+  background: var(--white); letter-spacing: .03em; flex-shrink: 0;
+  border-top: 1px solid var(--border-soft);
+}
+.chat-footer span { color: var(--accent); font-weight: 600; }
+
+/* ── Error toast ───────────────────────────────────────────────────────────── */
+.error-toast {
+  background: #FEE2E2; border: 1px solid rgba(192,57,43,.2);
+  border-radius: var(--radius-sm); padding: 8px 12px; margin-top: 6px;
+  font-size: 12px; color: #7B241C;
+}
+
+/* ── Embed bar ─────────────────────────────────────────────────────────────── */
+.embed-bar {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  background: rgba(13,17,23,.95); border-top: 1px solid rgba(255,255,255,.06);
+  padding: 10px 24px; display: flex; align-items: center; gap: 14px;
+  z-index: 998; font-family: var(--font-body);
+}
+.embed-label { font-size: 11px; color: rgba(255,255,255,.35); white-space: nowrap; letter-spacing: .03em; }
+.embed-code {
+  flex: 1; font-family: monospace; font-size: 11px; color: #64b5f6;
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+  border-radius: 6px; padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.embed-copy {
+  font-size: 11px; font-weight: 500; padding: 6px 14px;
+  border-radius: 6px; border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.06); color: rgba(255,255,255,.6);
+  cursor: pointer; white-space: nowrap; transition: all .15s; font-family: var(--font-body);
+}
+.embed-copy:hover { background: rgba(255,255,255,.1); color: #fff; }
+
+@media (max-width: 500px) {
+  #chat-window { width: calc(100vw - 16px); right: 8px; bottom: 78px; height: 72vh; }
+  .embed-bar { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="page-bg"></div>
+<div class="page-label">Venture Intelligence · AI Assistant · Connected to Backend</div>
+
+<!-- Config notice - shown when API base URL is not set -->
+<div id="config-notice" style="display:none">
+  ⚠️ Set <code>API_BASE_URL</code> in the script config below to connect to your backend.
+  Currently running in <strong>demo mode</strong>.
+</div>
+
+<!-- Launcher -->
+<button id="launcher" onclick="toggleChat()" aria-label="Open assistant">
+  <div id="launcher-badge"></div>
+  <svg class="chat-icon" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="1.8">
+    <path stroke-linecap="round" stroke-linejoin="round"
+      d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+  </svg>
+  <svg class="close-icon" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="1.8">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+  </svg>
+</button>
+
+<!-- Chat window -->
+<div id="chat-window">
+  <div class="chat-header">
+    <div class="header-avatar">VI</div>
+    <div class="header-text">
+      <div class="header-name">Venture Intelligence</div>
+      <div class="header-status"><span class="status-dot"></span>AI assistant · India PE-VC data</div>
+    </div>
+    <div class="header-badge" id="header-badge">BETA</div>
+  </div>
+
+  <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
+  <div id="tier-banner" class="tier-banner"></div>
+
+  <div class="chat-messages" id="messages"></div>
+
+  <div id="quick-replies" class="quick-replies" style="display:none"></div>
+
+  <div class="chat-input-area">
+    <textarea id="user-input"
+      placeholder="Type your answer or ask a question…"
+      rows="1"
+      onkeydown="handleKey(event)"
+      oninput="autoResize(this)"></textarea>
+    <button id="send-btn" onclick="sendTyped()" aria-label="Send">
+      <svg fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+      </svg>
+    </button>
+  </div>
+  <div class="chat-footer">Powered by <span>Venture Intelligence</span> · India PE-VC intelligence since 2002</div>
+</div>
+
+<!-- Embed bar -->
+<div class="embed-bar">
+  <span class="embed-label">Embed anywhere →</span>
+  <div class="embed-code" id="embed-snippet">&lt;script src="https://vi.ventureintelligence.com/chatbot.js" data-vi-key="YOUR_API_KEY"&gt;&lt;/script&gt;</div>
+  <button class="embed-copy" onclick="copyEmbed()">Copy snippet</button>
+</div>
+
+<script>
+/* ─────────────────────────────────────────────────────────────────────────────
+   CONFIGURATION
+   Set API_BASE_URL to your backend URL, e.g. "http://localhost:8000"
+   Leave empty to run in demo mode (no backend calls).
+───────────────────────────────────────────────────────────────────────────── */
+const API_BASE_URL = "http://127.0.0.1:8000";   // ← change this
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   STATE
+───────────────────────────────────────────────────────────────────────────── */
+let chatOpen      = false;
+let sessionId     = null;    // UUID for this browser session
+let currentStep   = null;    // tracks where we are in the flow
+let accessToken   = null;    // JWT issued after conversion
+let accessTier    = null;    // trial | preview | blocked | full
+let isLoading     = false;
+let demoMode      = !API_BASE_URL;
+
+// Step → progress % for the progress bar
+const STEP_PROGRESS = {
+  identity: 10, role: 25, use_case: 40, sector: 55,
+  deal_size: 65, open_criteria: 65, explore_area: 55,
+  value_shown: 85, converted: 100,
+};
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   INIT
+───────────────────────────────────────────────────────────────────────────── */
+function generateSessionId() {
+  return 'sess_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+}
+
+function toggleChat() {
+  chatOpen = !chatOpen;
+  document.getElementById('chat-window').classList.toggle('open', chatOpen);
+  document.getElementById('launcher').classList.toggle('open', chatOpen);
+  hideLauncherBadge();
+
+  if (chatOpen && !sessionId) {
+    initSession();
+  }
+}
+
+async function initSession() {
+  sessionId = generateSessionId();
+
+  // Try to restore from sessionStorage
+  const saved = sessionStorage.getItem('vi_access_token');
+  const savedTier = sessionStorage.getItem('vi_access_tier');
+  if (saved && savedTier) {
+    accessToken = saved;
+    accessTier  = savedTier;
+    showTierBanner(savedTier);
+  }
+
+  if (!API_BASE_URL) {
+    document.getElementById('config-notice').style.display = 'block';
+    runDemoMode();
+    return;
+  }
+
+  try {
+    const res = await apiFetch('/api/v1/leads/session/start', 'POST', { session_id: sessionId });
+    currentStep = res.next_step;
+    showProgressBar(currentStep);
+    addBotMessage(res.message, null, res.buttons || [], res.next_step === 'identity');
+  } catch (err) {
+    addBotMessage(
+      "Hi! I'm the Venture Intelligence assistant. I'm having trouble connecting right now — please try again in a moment.",
+      null, []
+    );
+    showError("Could not connect to backend. Check API_BASE_URL configuration.");
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   STEP HANDLER — called when user clicks a button OR submits typed text
+───────────────────────────────────────────────────────────────────────────── */
+async function submitStep(answer) {
+  if (isLoading || !answer.trim()) return;
+  isLoading = true;
+
+  hideQuickReplies();
+  disableInput();
+  addUserMessage(answer);
+  addTypingIndicator();
+
+  try {
+    const res = await apiFetch('/api/v1/leads/step', 'POST', {
+      session_id: sessionId,
+      step:       currentStep,
+      answer:     answer,
+    });
+    removeTypingIndicator();
+    currentStep = res.next_step;
+
+    // Update progress bar
+    showProgressBar(res.next_step);
+
+    // Render the bot response
+    const card = res.insight_card  ? buildInsightCard(res.insight_card)
+               : res.is_final      ? buildConversionCard(res)
+               : null;
+
+    addBotMessage(res.message, card, res.buttons || [], res.open_input);
+
+    // If flow is complete — store access token and update UI
+    if (res.is_final && res.access_token) {
+      accessToken = res.access_token;
+      accessTier  = res.access_tier;
+      sessionStorage.setItem('vi_access_token', accessToken);
+      sessionStorage.setItem('vi_access_tier',  accessTier);
+      showTierBanner(accessTier);
+      showLauncherBadge('✓');
+      hideProgressBar();
+    }
+
+    // Set input placeholder for open-text steps
+    const input = document.getElementById('user-input');
+    if (res.open_input && res.open_input_placeholder) {
+      input.placeholder = res.open_input_placeholder;
+    } else if (currentStep === 'identity') {
+      input.placeholder = 'e.g. Priya Sharma | priya@sequoia.com';
+    } else {
+      input.placeholder = 'Type your answer or ask a question…';
+    }
+
+  } catch (err) {
+    removeTypingIndicator();
+    addBotMessage("Something went wrong. Please try again.", null, [], false);
+    showError(err.message);
+  }
+
+  enableInput();
+  isLoading = false;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   NLP SEARCH — called after conversion to show real deal data
+───────────────────────────────────────────────────────────────────────────── */
+async function doSearch(query) {
+  if (!accessToken) {
+    addBotMessage("Complete the quick questionnaire first to unlock deal data.", null,
+      ["Start questionnaire"], false);
+    return;
+  }
+
+  addTypingIndicator();
+  try {
+    const res = await apiFetch('/api/v1/nlp/search?page=1&page_size=5', 'POST',
+      { query }, { 'Authorization': `Bearer ${accessToken}` });
+    removeTypingIndicator();
+
+    const total = res.total || 0;
+    const results = res.results || [];
+    const tier = res.tier || 'blocked';
+
+    if (results.length === 0) {
+      addBotMessage(`No deals found matching "${query}". Try a different sector or deal type.`, null, []);
+      return;
+    }
+
+    // Build a results card
+    const card = buildSearchResultsCard(results, total, tier, res.gate_message);
+    const msg  = tier === 'full'
+      ? `Found ${total}+ deals matching your search:`
+      : `Here's a preview of ${results.length} deals — ${res.gate_message || ''}`;
+
+    addBotMessage(msg, card, tier !== 'full' ? ['Book a demo for full access', 'Continue searching'] : []);
+  } catch (err) {
+    removeTypingIndicator();
+    addBotMessage("Couldn't fetch search results right now.", null, []);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   API HELPERS
+───────────────────────────────────────────────────────────────────────────── */
+async function apiFetch(path, method = 'GET', body = null, extraHeaders = {}) {
+  const headers = { 'Content-Type': 'application/json', ...extraHeaders };
+  const opts = { method, headers };
+  if (body) opts.body = JSON.stringify(body);
+
+  const res = await fetch(API_BASE_URL + path, opts);
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   DOM BUILDERS
+───────────────────────────────────────────────────────────────────────────── */
+function addBotMessage(text, cardEl, buttons, openInput) {
+  const msgs = document.getElementById('messages');
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'msg bot';
+
+  const avatar = document.createElement('div');
+  avatar.className = 'msg-avatar';
+  avatar.textContent = 'VI';
+
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble';
+  bubble.style.maxWidth = '86%';
+  bubble.innerHTML = formatText(text);
+
+  if (cardEl) bubble.appendChild(cardEl);
+
+  wrapper.appendChild(avatar);
+  wrapper.appendChild(bubble);
+  msgs.appendChild(wrapper);
+  msgs.scrollTop = msgs.scrollHeight;
+
+  if (buttons && buttons.length) showQuickReplies(buttons);
+
+  // If open input step, focus the textarea
+  if (openInput) {
+    setTimeout(() => document.getElementById('user-input').focus(), 100);
+  }
+}
+
+function addUserMessage(text) {
+  const msgs = document.getElementById('messages');
+  const wrapper = document.createElement('div');
+  wrapper.className = 'msg user';
+  const avatar = document.createElement('div');
+  avatar.className = 'msg-avatar'; avatar.textContent = 'U';
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble'; bubble.textContent = text;
+  wrapper.appendChild(bubble);
+  wrapper.appendChild(avatar);
+  msgs.appendChild(wrapper);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function addTypingIndicator() {
+  const msgs = document.getElementById('messages');
+  const wrapper = document.createElement('div');
+  wrapper.className = 'msg bot'; wrapper.id = 'typing-wrap';
+  const avatar = document.createElement('div');
+  avatar.className = 'msg-avatar'; avatar.textContent = 'VI';
+  const t = document.createElement('div'); t.className = 'typing';
+  t.innerHTML = '<span></span><span></span><span></span>';
+  wrapper.appendChild(avatar); wrapper.appendChild(t);
+  msgs.appendChild(wrapper); msgs.scrollTop = msgs.scrollHeight;
+}
+
+function removeTypingIndicator() {
+  const el = document.getElementById('typing-wrap');
+  if (el) el.remove();
+}
+
+function showQuickReplies(buttons) {
+  const qr = document.getElementById('quick-replies');
+  qr.innerHTML = ''; qr.style.display = 'flex';
+  buttons.forEach(label => {
+    const btn = document.createElement('button');
+    btn.className = 'qr-btn'; btn.textContent = label;
+    btn.onclick = () => {
+      // Mark selected
+      qr.querySelectorAll('.qr-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      setTimeout(() => {
+        hideQuickReplies();
+        submitStep(label);
+      }, 150);
+    };
+    qr.appendChild(btn);
+  });
+}
+
+function hideQuickReplies() {
+  const qr = document.getElementById('quick-replies');
+  qr.style.display = 'none'; qr.innerHTML = '';
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   CARD BUILDERS
+───────────────────────────────────────────────────────────────────────────── */
+function buildInsightCard(data) {
+  const card = document.createElement('div');
+  card.className = 'insight-card';
+
+  const label = document.createElement('div');
+  label.className = 'ic-label';
+  label.textContent = data.label || 'VI Insight';
+  card.appendChild(label);
+
+  (data.rows || []).forEach(([k, v]) => {
+    const row = document.createElement('div'); row.className = 'ic-row';
+    row.innerHTML = `<span class="ic-key">${k}</span><span class="ic-val">${v}</span>`;
+    card.appendChild(row);
+  });
+
+  if (data.tags && data.tags.length) {
+    const tagRow = document.createElement('div'); tagRow.className = 'tag-row';
+    data.tags.forEach((t, i) => {
+      const tag = document.createElement('span');
+      tag.className = 'tag ' + ['tag-blue','tag-gold','tag-green'][i % 3];
+      tag.textContent = t; tagRow.appendChild(tag);
+    });
+    card.appendChild(tagRow);
+  }
+  return card;
+}
+
+function buildConversionCard(res) {
+  const card = document.createElement('div');
+  card.className = 'conv-card';
+
+  const label = document.createElement('div');
+  label.className = 'conv-card-label'; label.textContent = 'Access unlocked';
+  card.appendChild(label);
+
+  const rows = [
+    ['Your access tier', res.access_tier || 'preview'],
+    ['Expires in',       Math.round((res.expires_in || 3600) / 60) + ' minutes'],
+  ];
+  rows.forEach(([k, v]) => {
+    const row = document.createElement('div'); row.className = 'ic-row';
+    row.innerHTML = `<span class="ic-key">${k}</span><span class="ic-val">${v}</span>`;
+    card.appendChild(row);
+  });
+
+  if (res.access_tier === 'trial' || res.access_tier === 'preview') {
+    const btn = document.createElement('button');
+    btn.className = 'conv-demo-btn'; btn.textContent = 'Book my 10-min demo →';
+    btn.onclick = () => window.open('https://calendly.com/ventureintelligence/demo', '_blank');
+    card.appendChild(btn);
+  }
+  return card;
+}
+
+function buildSearchResultsCard(results, total, tier, gateMessage) {
+  const card = document.createElement('div');
+  card.className = 'insight-card';
+
+  const label = document.createElement('div');
+  label.className = 'ic-label';
+  label.textContent = `${total}+ deals found`;
+  card.appendChild(label);
+
+  results.slice(0, 4).forEach(deal => {
+    const row = document.createElement('div');
+    row.className = 'ic-row';
+    const name = deal.blurred ? '🔒 Subscribe to view' : (deal.company_name || '—');
+    const amount = deal.amount_usd_mn ? `$${deal.amount_usd_mn}M` : (deal.blurred ? '***' : '—');
+    row.innerHTML = `<span class="ic-key" style="max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${name}</span>
+                     <span class="ic-val">${deal.deal_type || ''} · ${amount}</span>`;
+    card.appendChild(row);
+  });
+
+  if (gateMessage) {
+    const note = document.createElement('div');
+    note.style.cssText = 'margin-top:7px;font-size:10px;color:#6B7685;border-top:1px solid #E2E6EB;padding-top:6px;';
+    note.textContent = gateMessage;
+    card.appendChild(note);
+  }
+  return card;
+}
+
+function showError(msg) {
+  const msgs = document.getElementById('messages');
+  const toast = document.createElement('div');
+  toast.className = 'error-toast';
+  toast.textContent = '⚠️ ' + msg;
+  msgs.appendChild(toast);
+  msgs.scrollTop = msgs.scrollHeight;
+  setTimeout(() => toast.remove(), 6000);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   PROGRESS BAR & TIER BANNER
+───────────────────────────────────────────────────────────────────────────── */
+function showProgressBar(step) {
+  const wrap = document.getElementById('progress-bar-wrap');
+  const bar  = document.getElementById('progress-bar');
+  const pct  = STEP_PROGRESS[step] || 0;
+  if (pct > 0 && pct < 100) {
+    wrap.style.display = 'block';
+    bar.style.width = pct + '%';
+  }
+}
+
+function hideProgressBar() {
+  const wrap = document.getElementById('progress-bar-wrap');
+  const bar  = document.getElementById('progress-bar');
+  bar.style.width = '100%';
+  setTimeout(() => { wrap.style.display = 'none'; }, 500);
+}
+
+function showTierBanner(tier) {
+  const banner = document.getElementById('tier-banner');
+  const labels = {
+    trial:   { text: 'Trial access active — 20 deals unlocked',    cls: 'trial'   },
+    preview: { text: 'Preview access — book a demo for full data', cls: 'preview' },
+    full:    { text: 'Full subscriber access active',               cls: 'full'    },
+  };
+  const cfg = labels[tier];
+  if (!cfg) return;
+  banner.className = `tier-banner ${cfg.cls}`;
+  banner.innerHTML = `<span class="tier-dot"></span>${cfg.text}`;
+  banner.style.display = 'flex';
+}
+
+function showLauncherBadge(text) {
+  const b = document.getElementById('launcher-badge');
+  b.textContent = text; b.style.display = 'flex';
+}
+function hideLauncherBadge() {
+  document.getElementById('launcher-badge').style.display = 'none';
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   INPUT HELPERS
+───────────────────────────────────────────────────────────────────────────── */
+function sendTyped() {
+  const input = document.getElementById('user-input');
+  const text  = input.value.trim();
+  if (!text || isLoading) return;
+  input.value = ''; autoResize(input);
+
+  // If the flow is complete, treat typed input as a search query
+  if (currentStep === 'converted' && accessToken) {
+    doSearch(text);
+  } else {
+    submitStep(text);
+  }
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTyped(); }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 100) + 'px';
+}
+
+function disableInput() {
+  const el = document.getElementById('user-input');
+  const btn = document.getElementById('send-btn');
+  el.disabled = true; btn.disabled = true;
+}
+
+function enableInput() {
+  const el = document.getElementById('user-input');
+  const btn = document.getElementById('send-btn');
+  el.disabled = false; btn.disabled = false;
+}
+
+function formatText(text) {
+  return (text || '')
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   DEMO MODE — runs when API_BASE_URL is empty
+   Simulates the step-by-step flow locally without backend calls.
+───────────────────────────────────────────────────────────────────────────── */
+const DEMO_STEPS = {
+  welcome: {
+    msg: "Welcome! I'm VI's AI assistant — your instant window into India's PE & VC landscape.\n\nBefore I pull up insights, may I know your name and work email?\n(e.g. Priya Sharma | priya@sequoia.com)",
+    buttons: [], openInput: true,
+  },
+  role: {
+    msg: "Thanks! Which best describes you?",
+    buttons: ["PE Investor","VC Investor","Investment Banker","Law Firm","Educational Institution","Entrepreneur","Others"],
+  },
+  use_case_ib: {
+    msg: "What are you looking to do right now?",
+    buttons: ["Find comparable deals","Identify acquisition targets","Track PE/VC activity","Explore the platform"],
+  },
+  sector: {
+    msg: "Which sector are you working on?",
+    buttons: ["IT / SaaS","Healthcare","Consumer","BFSI / FinTech","Real Estate","Manufacturing","Others"],
+  },
+  deal_size: {
+    msg: "What deal size range are you focusing on?",
+    buttons: ["Below $10M","$10–50M","$50–100M","Above $100M","Any size"],
+  },
+  value: {
+    msg: "Here's a quick snapshot for Healthcare deals ($10–50M):\n• 47+ deals tracked in 2025\n• Median round: $22M\n• Most active investors: ChrysCapital, Kedaara",
+    buttons: ["Start free trial","Book a 10-min demo","Continue exploring"],
+    card: {
+      label: "Healthcare · $10–50M — snapshot",
+      rows: [["Deals tracked (2025)","47+"],["Median round size","$22M"],["Most active investor","ChrysCapital, Kedaara"]],
+      tags: ["Healthcare","$10–50M","2024–2025"],
+    },
+  },
+  done: {
+    msg: "You've unlocked trial access — explore 20 deals with full details.\n\nBook a personalised demo: calendly.com/ventureintelligence/demo",
+    buttons: [],
+  },
+};
+
+let demoStepQueue = ['welcome','role','use_case_ib','sector','deal_size','value','done'];
+let demoIdx = 0;
+
+async function runDemoMode() {
+  await delay(400);
+  showDemoStep(0);
+}
+
+function showDemoStep(idx) {
+  demoIdx = idx;
+  const step = demoStepQueue[idx];
+  if (!step) return;
+  const cfg = DEMO_STEPS[step];
+  if (!cfg) return;
+
+  showProgressBar(Object.keys(STEP_PROGRESS)[Math.min(idx, 7)]);
+
+  const cardEl = cfg.card ? buildInsightCard(cfg.card) : null;
+  if (step === 'done') {
+    const convEl = buildConversionCard({ access_tier: 'trial', expires_in: 3600 });
+    addBotMessage(cfg.msg, convEl, [], false);
+    showTierBanner('trial');
+    hideProgressBar();
+    document.getElementById('user-input').placeholder = 'Search deals, sectors, companies…';
+    return;
+  }
+  addBotMessage(cfg.msg, cardEl, cfg.buttons || [], !!cfg.openInput);
+}
+
+// Override submitStep in demo mode
+const _realSubmitStep = submitStep;
+window.submitStep = async function(answer) {
+  if (!demoMode) { return _realSubmitStep(answer); }
+  if (isLoading) return;
+  isLoading = true;
+  hideQuickReplies();
+  addUserMessage(answer);
+  addTypingIndicator();
+  await delay(700 + Math.random() * 400);
+  removeTypingIndicator();
+  showDemoStep(Math.min(demoIdx + 1, demoStepQueue.length - 1));
+  isLoading = false;
+};
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   MISC
+───────────────────────────────────────────────────────────────────────────── */
+function copyEmbed() {
+  const code = document.getElementById('embed-snippet').textContent;
+  navigator.clipboard.writeText(code).then(() => {
+    const btn = document.querySelector('.embed-copy');
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy snippet', 2000);
+  });
+}
+
+// Auto-open on load
+window.addEventListener('load', () => {
+  setTimeout(toggleChat, 600);
+});
+</script>
+</body>
+</html>
